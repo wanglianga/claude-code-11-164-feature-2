@@ -33,6 +33,16 @@ export default function DashboardPage() {
 
   const isStaff = employee?.role === 'scheduler' || employee?.role === 'supervisor'
 
+  const trainingAlert = data.training ? {
+    affectedText: data.training.affected_shifts.map((s) => {
+      const keys = [...(s.review_keys || []), ...(s.missing_keys || [])]
+      return `${s.code}（${s.assignee_name}${keys.length ? `·缺/复核 ${keys.join('、')}` : ''}）`
+    }).join('；'),
+    reviewText: data.training.open_reviews.map((r) => r.code).join('、'),
+    affectedCount: data.training.affected_shifts.length,
+    reviewCount: data.training.open_reviews.length,
+  } : null
+
   return (
     <div>
       <div className="page-head">
@@ -67,6 +77,27 @@ export default function DashboardPage() {
                 {busy === 'showcase' ? '编排中…' : '▶ 一键加载演示剧本'}
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {data.training && (data.training.affected_shifts.length > 0 || data.training.open_reviews.length > 0) && (
+        <div className="card mb-16" style={{ borderColor: '#f3d9ae', background: 'linear-gradient(120deg,#fff8ec,#fff)' }}>
+          <div className="flex-between wrap">
+            <div>
+              <h2 style={{ fontSize: 15 }}>🎓 岗位带教与资格告警</h2>
+              <div className="small muted mt-8">
+                {trainingAlert && trainingAlert.affectedCount > 0 && (
+                  <>资格待核未来班 <b style={{ color: 'var(--red)' }}>{trainingAlert.affectedCount}</b> 个：
+                    {trainingAlert.affectedText}{trainingAlert.affectedCount > 4 ? ' 等' : ''}。请安排替换或完成补学补考，班次不静默删除。</>
+                )}
+                {trainingAlert && trainingAlert.reviewCount > 0 && (
+                  <>　证据复核单 <b style={{ color: 'var(--amber)' }}>{trainingAlert.reviewCount}</b> 个：
+                    {trainingAlert.reviewText}（考官当日资格无效，已签结果待复核）。</>
+                )}
+              </div>
+            </div>
+            <Link className="btn btn-amber" to="/training">进入岗位带教 →</Link>
           </div>
         </div>
       )}

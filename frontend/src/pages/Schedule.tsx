@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { api, type Catalog, type Shift, type WeekPayload } from '../api'
 import { useAuth } from '../auth'
 import { ErrorBox, IssueList, Loading, Modal, StatusBadge, useAsync, useToast } from '../components/common'
@@ -15,6 +16,7 @@ interface TraceData {
 export default function SchedulePage() {
   const { employee } = useAuth()
   const toast = useToast()
+  const nav = useNavigate()
   const [week, setWeek] = useState(0)
   const [form, setForm] = useState<{ mode: 'create' } | { mode: 'edit'; shift: Shift } | null>(null)
   const [trace, setTrace] = useState<TraceData | null>(null)
@@ -140,6 +142,11 @@ export default function SchedulePage() {
                         : <span className="badge badge-amber">承诺待更新</span>
                     ) : <span className="badge badge-gray">未承诺</span>}
                     {s.issue_codes.length > 0 && <span className="badge badge-red">规则问题×{s.issue_codes.length}</span>}
+                    {s.issue_codes.includes('QUALIFICATION_PENDING') && (
+                      <button className="badge badge-amber" style={{ border: 'none', cursor: 'pointer', padding: '2px 8px' }}
+                        title="岗位资格未在现行标准下全部有效通过，点击查看带教与受影响班"
+                        onClick={(e) => { e.stopPropagation(); nav('/training') }}>🎓 资格待核</button>
+                    )}
                     {s.locked_by.length > 0 && <span className="badge tag-lock">🔒 {s.locked_by.map((l) => l.code).join(',')}</span>}
                   </div>
                 </div>

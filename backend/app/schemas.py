@@ -83,3 +83,93 @@ class CheckinIn(BaseModel):
 
 class DayQuery(BaseModel):
     day: Optional[int] = None
+
+
+# ---------------------------------------------------------------- 岗位带教与资格
+
+class EnrollmentIn(BaseModel):
+    employee_id: str
+    post_id: str
+    note: str = ""
+
+
+class LearningIn(BaseModel):
+    enrollment_id: Optional[str] = None
+    employee_id: Optional[str] = None
+    post_id: Optional[str] = None
+    module_key: str
+    kind: Literal["initial", "remedial"] = "initial"
+    mentor_id: str
+    duration_minutes: Optional[int] = Field(default=None, ge=1, le=600)
+    completed_clock_min: Optional[int] = Field(default=None, ge=0, le=100_000)
+    note: str = ""
+
+
+class MentorConfirmIn(BaseModel):
+    note: str = ""
+
+
+class ExaminerQualIn(BaseModel):
+    employee_id: str
+    post_id: str
+    standard_id: Optional[str] = None
+    valid_from_min: int = Field(ge=0, le=100_000)
+    valid_to_min: Optional[int] = Field(default=None, ge=0, le=100_000)
+    note: str = ""
+
+
+class ExamScheduleIn(BaseModel):
+    enrollment_id: Optional[str] = None
+    employee_id: Optional[str] = None
+    post_id: Optional[str] = None
+    module_key: str
+    examiner_id: str
+    scheduled_start_min: int = Field(ge=0, le=100_000)
+    exam_duration_min: Optional[int] = Field(default=None, ge=1, le=240)
+    prep_minutes: Optional[int] = Field(default=None, ge=0, le=240)
+
+
+class ObservationIn(BaseModel):
+    step_id: str
+    result: Literal["ok", "issue"]
+    note: str = ""
+
+
+class ExamResultIn(BaseModel):
+    verdict: Literal["pass", "return"]
+    observations: list[ObservationIn] = Field(default_factory=list)
+    return_reason: str = ""
+
+
+class CoverageItemIn(BaseModel):
+    module_key: str
+    covered: bool
+    source_standard_id: Optional[str] = None
+    source_module_key: Optional[str] = None
+    rationale: str = ""
+
+
+class CoverageIn(BaseModel):
+    items: list[CoverageItemIn]
+
+
+class StandardPublishIn(BaseModel):
+    post_id: str
+    id: Optional[str] = None
+    version: Optional[int] = Field(default=None, ge=1)
+    code: Optional[str] = None
+    title: str
+    change_note: str = ""
+    modules: list[dict] = Field(default_factory=list)
+
+
+class ExaminerInvalidationIn(BaseModel):
+    examiner_id: str
+    day_index: int = Field(ge=0, le=60)
+    post_id: str = "post-kitchen"
+    reason: str = ""
+
+
+class ReviewResolveIn(BaseModel):
+    decision: Literal["uphold", "overturn"]
+    resolution: str = ""

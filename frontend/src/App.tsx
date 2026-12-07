@@ -10,6 +10,7 @@ import SwapDetail from './pages/SwapDetail'
 import Review from './pages/Review'
 import Site from './pages/Site'
 import Trace from './pages/Trace'
+import Training from './pages/Training'
 import type { ReactNode } from 'react'
 
 function Guard({ children }: { children: ReactNode }) {
@@ -30,6 +31,7 @@ export default function App() {
       <Route path="/swaps/:id" element={<Guard><SwapDetail /></Guard>} />
       <Route path="/review" element={<Guard><Review /></Guard>} />
       <Route path="/site" element={<Guard><Site /></Guard>} />
+      <Route path="/training" element={<Guard><Training /></Guard>} />
       <Route path="/trace" element={<Guard><Trace /></Guard>} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

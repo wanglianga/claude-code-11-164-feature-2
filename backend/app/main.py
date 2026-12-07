@@ -15,10 +15,29 @@ from fastapi.staticfiles import StaticFiles
 
 from .db import connect, init_schema
 from .seed import seed_all
-from .routers import auth, clock, catalog, schedule, swaps, site, audit, demo
+from .routers import auth, clock, catalog, schedule, swaps, site, audit, demo, training
 
 APP_DIR = Path(__file__).resolve().parent
-FRONTEND_DIST = Path(os.environ.get("FRONTEND_DIST", str(APP_DIR.parent.parent / "frontend" / "dist")))
+# 前端构建产物目录：优先环境变量；否则按多种运行布局查找
+#  - 本地开发：仓库根/frontend/dist（main.py 位于 <repo>/backend/app）
+#  - Docker：WORKDIR /app，产物复制到 /app/frontend/dist（uvicorn 从 /app 启动）
+def _resolve_frontend_dist() -> Path:
+    env_dir = os.environ.get("FRONTEND_DIST")
+    candidates = []
+    if env_dir:
+        candidates.append(Path(env_dir))
+    candidates.extend([
+        Path.cwd() / "frontend" / "dist",
+        APP_DIR.parent / "frontend" / "dist",
+        APP_DIR.parent.parent / "frontend" / "dist",
+    ])
+    for p in candidates:
+        if (p / "index.html").exists():
+            return p
+    return candidates[-1]
+
+
+FRONTEND_DIST = _resolve_frontend_dist()
 
 
 def create_app() -> FastAPI:
@@ -72,6 +91,7 @@ def create_app() -> FastAPI:
     app.include_router(audit.router)
     app.include_router(audit.dash_router)
     app.include_router(demo.router)
+    app.include_router(training.router)
 
     # 生产/容器形态：托管 React 构建产物（SPA 回退到 index.html）
     if FRONTEND_DIST.exists():

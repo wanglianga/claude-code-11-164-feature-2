@@ -8,6 +8,7 @@ import { clockChanged } from '../format'
 const NAV = [
   { to: '/', label: '总览', end: true },
   { to: '/schedule', label: '排班编辑' },
+  { to: '/training', label: '岗位带教' },
   { to: '/commitments', label: '个人承诺' },
   { to: '/swaps', label: '换班征询' },
   { to: '/review', label: '主管审查' },

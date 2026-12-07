@@ -63,7 +63,7 @@ export async function api<T = any>(method: string, path: string, body?: any): Pr
 
 // ---------------------------------------------------------------- 类型
 
-export type Role = 'scheduler' | 'supervisor' | 'lead' | 'employee'
+export type Role = 'scheduler' | 'supervisor' | 'lead' | 'trainer' | 'employee'
 
 export interface Employee {
   id: string
@@ -283,6 +283,11 @@ export interface Dashboard {
   on_duty: BoardEntry[]
   pending_handovers: BoardEntry[]
   issue_counts: Record<string, number>
+  training?: {
+    counts: Record<string, number>
+    affected_shifts: { shift_id: string; code: string; assignee_name: string; post_name: string; range_text: string; missing_keys: string[]; review_keys: string[] }[]
+    open_reviews: { id: string; code: string; reason: string }[]
+  } | null
 }
 
 export interface AuditEvent extends TimelineEvent {}
@@ -291,6 +296,7 @@ export const ROLE_LABEL: Record<Role, string> = {
   scheduler: '排班员',
   supervisor: '主管',
   lead: '现场负责人',
+  trainer: '培训负责人',
   employee: '员工',
 }
 
@@ -315,5 +321,6 @@ export const ISSUE_LABEL: Record<string, string> = {
   SKILL_MISSING: '缺岗位技能',
   SKILL_EXPIRED_MIDSHIFT: '技能班中到期',
   SKILL_NOT_YET_VALID: '技能未生效',
+  QUALIFICATION_PENDING: '岗位资格待核',
   BAD_INTERVAL: '时间区间非法',
 }

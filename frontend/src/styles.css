@@ -340,3 +340,33 @@ table.tbl tr.clickable:hover td { background: #f8faff; }
 .chain-step { display: flex; gap: 10px; padding: 8px 0; border-bottom: 1px dashed var(--line); font-size: 12.5px; }
 .chain-step:last-child { border-bottom: none; }
 .tag-lock { background: #fff7ed; color: #c2410c; border: 1px solid #fed7aa; }
+
+/* ---------- 岗位带教与资格 ---------- */
+.ml-8 { margin-left: 8px; }
+.ml-12 { margin-left: 12px; }
+.tbl-compact th, .tbl-compact td { padding: 7px 9px; font-size: 12.5px; }
+.tr-route { border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; background: #f8fafd; }
+.tr-route-chosen { border-color: #9be0b4; background: linear-gradient(120deg, var(--green-soft), #fff 70%); }
+.tr-standard { border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; background: #fff; }
+.tr-standard-active { border-color: #c7d2fe; box-shadow: 0 0 0 1px #c7d2fe inset; }
+.tr-modules { margin-top: 10px; display: flex; flex-direction: column; gap: 8px; }
+.tr-module { border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; background: #fbfcfe; }
+.tr-module > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 4px 0; }
+.tr-module > summary::-webkit-details-marker { display: none; }
+.tr-module > summary::before { content: '▸'; color: var(--ink-3); font-size: 11px; }
+.tr-module[open] > summary::before { content: '▾'; }
+.tr-steps { margin: 10px 0 4px; padding-left: 20px; display: flex; flex-direction: column; gap: 8px; }
+.tr-steps li { font-size: 12.5px; }
+.tr-step-critical { background: var(--red-soft); border-radius: 8px; padding: 7px 10px; list-style-position: inside; }
+.tr-enroll, .tr-qual, .tr-review { border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; background: #fff; }
+.tr-module-progress { margin-top: 10px; display: flex; flex-direction: column; gap: 6px; }
+.tr-mp-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 5px 8px; border-radius: 8px; background: #f8fafd; }
+.tr-basis { background: #f8fafd; border: 1px dashed var(--line); border-radius: 10px; padding: 10px 12px; }
+.tr-basis ul { margin: 6px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }
+.tr-grant { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin-top: 8px; background: #fbfcfe; }
+.tr-obs-list { display: flex; flex-direction: column; gap: 10px; max-height: 46vh; overflow-y: auto; padding-right: 4px; }
+.tr-obs-row { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; background: #fbfcfe; display: flex; flex-direction: column; gap: 4px; }
+.tr-obs-row.is-issue { border-color: #f5c2c2; background: var(--red-soft); }
+.tr-obs-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.tr-cov-row { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin-bottom: 10px; background: #fbfcfe; }
+@media (max-width: 1100px) { .tr-route, .tr-standard, .tr-enroll, .tr-qual, .tr-review { padding: 12px; } }

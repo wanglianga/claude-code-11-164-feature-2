@@ -12,6 +12,7 @@ import sqlite3
 from typing import Any
 
 from . import rules
+from . import training_service
 from .db import begin_immediate, init_schema, new_id, reset_database
 from .deps import error
 from .seed import seed_all
@@ -102,7 +103,27 @@ def issues_for_shifts(conn: sqlite3.Connection, shifts: list[dict[str, Any]]) ->
         shifts, all_skills(conn),
         employee_names={k: v["name"] for k, v in maps["employees"].items()},
         post_names={k: v["name"] for k, v in maps["posts"].items()},
+        qual_gate=training_service.qual_gate_map(conn),
     )
+
+
+def swap_blocking_issues(issues: list[dict[str, Any]], affected: set[str],
+                        involved_ids: set[str]) -> list[dict[str, Any]]:
+    """换班终判的阻断口径：
+    - 重叠/休息/工时/技能等整周规则按受影响人收口（其任意班次问题都可能被本次投影改变）；
+    - 岗位资格（QUALIFICATION_PENDING）是班次级证据，只阻断本案实际更换的交换行；
+      当事人在其他未来班的资格待核由「受影响未来班」流程另行安排替换/补考，
+      不能因此阻止本次对另一班次的合法替换。
+    """
+    out = []
+    for i in issues:
+        facts = i.get("facts", {})
+        if i["code"] == rules.QUALIFICATION_PENDING:
+            if facts.get("shift_id") in involved_ids:
+                out.append(i)
+        elif facts.get("employee_id") in affected:
+            out.append(i)
+    return out
 
 
 def shift_with_refs(conn: sqlite3.Connection, row: sqlite3.Row | dict[str, Any],
@@ -576,7 +597,8 @@ def request_detail(conn: sqlite3.Connection, req_row: sqlite3.Row | None,
     candidate = _candidate_shifts_for_request(conn, req_row)
     issues = issues_for_shifts(conn, candidate)
     affected = {req["requester_id"], req["replacement_employee_id"]}
-    blocking_issues = [i for i in issues if i.get("facts", {}).get("employee_id") in affected]
+    involved = _request_involved(req)
+    blocking_issues = swap_blocking_issues(issues, affected, involved)
     minutes = rules.week_minutes_by_employee(candidate)
     projected_minutes = {eid: {str(wi): m for wi, m in w.items()} for eid, w in minutes.items() if eid in affected}
 
@@ -712,12 +734,13 @@ def create_swap(conn: sqlite3.Connection, actor: dict[str, Any], body: dict[str,
         issues = rules.validate_schedule(
             projected, all_skills(conn),
             employee_names={k: v["name"] for k, v in maps["employees"].items()},
-            post_names={k: v["name"] for k, v in maps["posts"].items()})
+            post_names={k: v["name"] for k, v in maps["posts"].items()},
+            qual_gate=training_service.qual_gate_map(conn))
         affected = {requester_id, repl_id}
-        blocking = [i for i in issues if i.get("facts", {}).get("employee_id") in affected]
+        blocking = swap_blocking_issues(issues, affected, involved)
         if blocking:
             raise error(422, "PREFLIGHT_RULE_VIOLATIONS",
-                        "换班方案在当前整周规则下不满足（重叠/休息/工时/技能），不能发起",
+                        "换班方案在当前整周规则下不满足（重叠/休息/工时/技能/岗位资格），不能发起",
                         issues=blocking)
 
         code = _next_swap_code(conn)
@@ -885,12 +908,13 @@ def approve_swap(conn: sqlite3.Connection, actor: dict[str, Any], request_id: st
         issues = rules.validate_schedule(
             candidate, all_skills(conn),
             employee_names={k: v["name"] for k, v in maps["employees"].items()},
-            post_names={k: v["name"] for k, v in maps["posts"].items()})
+            post_names={k: v["name"] for k, v in maps["posts"].items()},
+            qual_gate=training_service.qual_gate_map(conn))
         affected = {req["requester_id"], req["replacement_employee_id"]}
-        blocking = [i for i in issues if i.get("facts", {}).get("employee_id") in affected]
+        blocking = swap_blocking_issues(issues, affected, involved)
         if blocking:
             raise error(422, "RULE_VIOLATIONS",
-                        "按当前整周班表复核未通过（累计工时/两侧休息/岗位技能/重叠），不能批准；请调整方案或拒绝",
+                        "按当前整周班表复核未通过（累计工时/两侧休息/岗位技能/岗位资格/重叠），不能批准；请调整方案或拒绝",
                         issues=blocking, projected=request_detail(conn, req)["projected"])
 
         # ---------- 原子生效：同时换掉双方责任，任何一步失败整体回滚 ----------
@@ -1131,6 +1155,23 @@ def dashboard(conn: sqlite3.Connection) -> dict[str, Any]:
     reqs = list_requests(conn)
     board = board_for_day(conn)
     pending_handovers = [e for e in board["entries"] if e["site_status"] != "completed"]
+    training_summary = None
+    try:
+        ov = training_service.overview(conn)
+        training_summary = {
+            "counts": ov["counts"],
+            "affected_shifts": [
+                {"shift_id": s["shift_id"], "code": s["code"], "assignee_name": s["assignee_name"],
+                 "post_name": s["post_name"], "range_text": s["range_text"],
+                 "missing_keys": s["gate"]["missing_keys"], "review_keys": s["gate"]["review_keys"]}
+                for s in ov["affected_shifts"]
+            ],
+            "open_reviews": [{"id": r["id"], "code": r["code"], "reason": r["reason"]}
+                             for r in ov["open_reviews"]],
+        }
+    except sqlite3.OperationalError:
+        # 极旧库尚未建培训表时不影响排班总览
+        training_summary = None
     return {
         "clock": clock,
         "counts": {
@@ -1148,6 +1189,7 @@ def dashboard(conn: sqlite3.Connection) -> dict[str, Any]:
         "on_duty": [e for e in board["entries"] if e["on_duty"]],
         "pending_handovers": pending_handovers,
         "issue_counts": week["issue_counts"],
+        "training": training_summary,
     }
 
 
@@ -1158,7 +1200,11 @@ def reseed(conn: sqlite3.Connection) -> None:
     conn.execute("PRAGMA foreign_keys=OFF")
     for t in ("audit_events", "sessions", "clock_state", "handovers", "assignment_history",
               "swap_consents", "swap_requests", "commitments", "responsibilities", "shifts",
-              "skills", "posts", "stores", "employees"):
+              "skills", "posts", "stores", "employees",
+              "evidence_review_items", "evidence_reviews", "exam_observations", "exam_sessions",
+              "examiner_invalidations", "examiner_qualifications", "learning_records",
+              "training_enrollments", "standard_coverage", "training_steps", "training_modules",
+              "training_standards", "qualifications"):
         conn.execute(f"DROP TABLE IF EXISTS {t}")
     conn.execute("PRAGMA foreign_keys=ON")
     init_schema(conn)

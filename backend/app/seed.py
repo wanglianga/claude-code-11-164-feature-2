@@ -21,6 +21,7 @@ import sqlite3
 from .db import hash_password, new_id
 from .serializers import scope_hash
 from .timeutil import at
+from .training_service import V1_MODULES
 
 DEMO_PASSWORD = "demo1234"
 
@@ -29,6 +30,7 @@ EMPLOYEES = [
     ("emp-lin", "S001", "林知夏", "scheduler"),
     ("emp-zhou", "S002", "周砚", "supervisor"),
     ("emp-chen", "S003", "陈岸", "lead"),
+    ("emp-gu", "S004", "顾培", "trainer"),
     ("emp-a", "S101", "沈一（A）", "employee"),
     ("emp-b", "S102", "韩二（B）", "employee"),
     ("emp-c", "S103", "楚三（C）", "employee"),
@@ -37,6 +39,10 @@ EMPLOYEES = [
     ("emp-f", "S106", "赵六（F）", "employee"),
     ("emp-g", "S107", "钱七（G·备用）", "employee"),
     ("emp-h", "S108", "孙八（H·备用）", "employee"),
+    ("emp-zheng", "S109", "郑直（考官）", "employee"),
+    ("emp-yan", "S110", "严谨（考官）", "employee"),
+    ("emp-miao", "S111", "苗芽（新学员）", "employee"),
+    ("emp-tong", "S112", "童同（学员）", "employee"),
 ]
 
 STORE = ("store-1", "星桥社区店", "XQ-01", "虚构市星桥区梧桐路 17 号",
@@ -74,6 +80,7 @@ SKILLS = [
     ("emp-h", "post-floor", 0, None, "备用员工，全岗位有效"),
     ("emp-chen", "post-lead", 0, None, "现场负责人"),
     ("emp-chen", "post-floor", 0, None, "全周有效"),
+    ("emp-chen", "post-kitchen", 0, None, "现场负责人兼后厨应急顶岗（旧技能证据；培训冲突规则下不得考核本人带教模块）"),
     ("emp-zhou", "post-lead", 0, None, "主管"),
     ("emp-lin", "post-lead", 0, None, "排班员"),
 ]
@@ -112,6 +119,11 @@ SHIFTS = [
     # F：周一短班（技能完整覆盖）；周二跨午夜草稿（技能中途到期）
     ("sh-f-mon-k", "W1-F-MON-K", "emp-f", "post-kitchen", at(0, 10), at(0, 14), "published"),
     ("sh-expire-f", "W1-EXPIRE-F", "emp-f", "post-kitchen", at(1, 22), at(2, 6), "draft"),
+    # 带教资格剧本专用：陈岸周五 14-22 后厨班（同刻资格激活/代班主角；
+    # 陈岸是苗芽的模块导师，仅作为班次原责任人发起代班，不担任该模块考官）；
+    # 新学员苗芽被预先排入下一周一周一后厨班（标准升级后长期显示资格待核）
+    ("sh-fri-kit-chen", "W1-FRI-K2-CHEN", "emp-chen", "post-kitchen", at(4, 14), at(4, 22), "published"),
+    ("sh-w2-mon-k-miao", "W2-MON-K-MIAO", "emp-miao", "post-kitchen", at(7, 9), at(7, 17), "published"),
 ]
 
 SEED_CLOCK_MIN = at(0, 8, 0)  # 周一 08:00
@@ -167,4 +179,64 @@ def seed_all(conn: sqlite3.Connection) -> None:
         "VALUES(?,?,?,?,?,?,?,?)",
         (new_id("ev-"), "op-seed", SEED_CLOCK_MIN, "emp-lin", "林知夏", "system.seed",
          "虚构门店星桥社区店首周班表与人员技能已初始化（演示数据）", "{}"),
+    )
+    seed_training_baseline(conn)
+
+
+def seed_training_baseline(conn: sqlite3.Connection) -> None:
+    """岗位带教基线：后厨岗 v1 适用标准（3 模块 + 虚构设备文本步骤）、
+    三名考官的资格、两名学员的报名。学习/考核/资格证据由培训演示剧本或验证脚本产生。"""
+    std_id = "std-post-kitchen-v1"
+    conn.execute(
+        "INSERT INTO training_standards(id,post_id,code,version,status,title,change_note,"
+        "published_by,created_clock_min,published_clock_min) VALUES(?,?,?,1,'active',?,?,?,?,?)",
+        (std_id, "post-kitchen", "KITCHEN-STD",
+         "后厨岗位实操标准 v1（设备开机点检 / 投料温控 / 停机清洁收尾）",
+         "首版三模块，配套虚构设备 XQ-DEV-07 蒸烤一体机文本操作步骤与观察判定条件",
+         "emp-gu", 0, at(0, 7)),
+    )
+    for mi, m in enumerate(V1_MODULES, start=1):
+        mid = f"tm-kitchen-v1-{m['module_key'].lower()}"
+        conn.execute(
+            "INSERT INTO training_modules(id,standard_id,module_key,seq,code,title,learn_minutes,"
+            "exam_minutes,is_new_in_version) VALUES(?,?,?,?,?,?,?,?,0)",
+            (mid, std_id, m["module_key"], mi, m["code"], m["title"],
+             m["learn_minutes"], m["exam_minutes"]),
+        )
+        for st in m["steps"]:
+            conn.execute(
+                "INSERT INTO training_steps(id,module_id,seq,instruction,observation,criterion,critical) "
+                "VALUES(?,?,?,?,?,?,?)",
+                (f"ts-v1-{m['module_key'].lower()}-{st['seq']}", mid, st["seq"],
+                 st["instruction"], st["observation"], st["criterion"],
+                 1 if st.get("critical") else 0),
+            )
+    # 考官资格：均覆盖后厨岗位全部标准版本、演示周长期有效（考核时段由约考时逐场校验）
+    for qid, examiner, note in (
+        ("eq-zheng-kitchen", "emp-zheng", "考官郑直：后厨模块独立考核（第3日签署事后被确认当日资格无效）"),
+        ("eq-yan-kitchen", "emp-yan", "考官严谨：后厨模块独立考核，承担补考与新标准模块"),
+        ("eq-chen-kitchen", "emp-chen", "现场负责人陈岸同时具备考官资格；但担任某模块导师时不得考核同一模块"),
+    ):
+        conn.execute(
+            "INSERT INTO examiner_qualifications(id,employee_id,post_id,standard_id,valid_from_min,"
+            "valid_to_min,status,invalid_reason,invalidated_by,invalidated_clock_min,note,created_clock_min) "
+            "VALUES(?,?, 'post-kitchen',NULL,0,NULL,'active','',NULL,NULL,?,0)",
+            (qid, examiner, note),
+        )
+    # 学员报名：苗芽（主线三模块样例）、童同（多标准混合证据）
+    for eid, note in (
+        ("emp-miao", "新人苗芽：按分模块随学随考路线完成后厨资格"),
+        ("emp-tong", "学员童同：其证据将跨 v1/v2 不同标准混合"),
+    ):
+        conn.execute(
+            "INSERT INTO training_enrollments(id,employee_id,post_id,status,enrolled_by,"
+            "enrolled_clock_min,note) VALUES(?,?, 'post-kitchen','active','emp-gu',?,?)",
+            (f"en-{eid[-3:]}", eid, at(0, 7), note),
+        )
+    conn.execute(
+        "INSERT INTO audit_events(id,operation_id,clock_min,actor_id,actor_name,type,message,payload_json) "
+        "VALUES(?,?,?,?,?,?,?,?)",
+        (new_id("ev-"), "op-seed-training", at(0, 7), "emp-gu", "顾培", "training.seed",
+         "培训负责人顾培发布后厨 v1 标准（3 模块/9 观察步骤），登记 3 名考官资格与 2 名学员报名",
+         '{"standard":"std-post-kitchen-v1","modules":3,"examiners":3,"enrollments":2}'),
     )

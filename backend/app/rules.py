@@ -23,6 +23,7 @@ WEEK_HOURS_EXCEEDED = "WEEK_HOURS_EXCEEDED"
 SKILL_MISSING = "SKILL_MISSING"
 SKILL_EXPIRED_MIDSHIFT = "SKILL_EXPIRED_MIDSHIFT"
 SKILL_NOT_YET_VALID = "SKILL_NOT_YET_VALID"
+QUALIFICATION_PENDING = "QUALIFICATION_PENDING"
 BAD_INTERVAL = "BAD_INTERVAL"
 
 
@@ -76,11 +77,18 @@ def validate_schedule(
     *,
     employee_names: dict[str, str] | None = None,
     post_names: dict[str, str] | None = None,
+    qual_gate: dict[tuple[str, str], dict[str, Any]] | None = None,
 ) -> list[dict[str, Any]]:
-    """对整份候选班表运行全部规则，返回问题列表（空列表 = 通过）。"""
+    """对整份候选班表运行全部规则，返回问题列表（空列表 = 通过）。
+
+    qual_gate 由培训资格层预计算，键为 (employee_id, post_id)；只包含“已进入
+    带教/资格体系”的员工-岗位（有报名或考核/资格记录）。未在体系内的老员工继续
+    由规则 4 的技能有效期证据管辖，不在此重复阻断。
+    """
     skills = skills or []
     employee_names = employee_names or {}
     post_names = post_names or {}
+    qual_gate = qual_gate or {}
     issues: list[dict[str, Any]] = []
 
     def ename(eid: str) -> str:
@@ -162,6 +170,10 @@ def validate_schedule(
         if end <= start:
             continue
         key = (s["assignee_id"], s["post_id"])
+        if key in qual_gate:
+            # 已进入带教资格体系的员工-岗位，岗位能力由规则 5 的培训资格证据统一管辖
+            # （资格生效=齐套；未生效=QUALIFICATION_PENDING），不再重复走旧技能有效期判断。
+            continue
         rows = skill_index.get(key, [])
         covered = any(
             int(sk["valid_from_min"]) <= start
@@ -213,6 +225,31 @@ def validate_schedule(
                 f"不能承担班次 {s.get('code') or s['id']}",
                 **base,
             ))
+
+    # 规则 5：岗位带教资格（全部必需模块在同一适用标准下有效通过）。
+    # 仅对已进入培训体系的 (员工,岗位) 生效；部分通过/证据复核中/标准升级缺项都不算可顶全岗。
+    for s in shifts:
+        start, end = int(s["start_min"]), int(s["end_min"])
+        if end <= start:
+            continue
+        gate = qual_gate.get((s["assignee_id"], s["post_id"]))
+        if not gate or gate.get("ready"):
+            continue
+        issues.append(_issue(
+            QUALIFICATION_PENDING,
+            gate.get("message")
+            or f"{ename(s['assignee_id'])} 的 {pname(s['post_id'])} 岗位资格未在当前适用标准下生效，"
+               f"不能独立承担班次 {s.get('code') or s['id']}",
+            shift_id=s["id"], shift_code=s.get("code"),
+            employee_id=s["assignee_id"], employee_name=ename(s["assignee_id"]),
+            post_id=s["post_id"], post_name=pname(s["post_id"]),
+            start_min=start, end_min=end,
+            standard_id=gate.get("standard_id"),
+            missing_keys=gate.get("missing_keys", []),
+            failed_keys=gate.get("failed_keys", []),
+            review_keys=gate.get("review_keys", []),
+            basis=gate.get("basis", []),
+        ))
 
     # 稳定排序：按代码再按 code
     issues.sort(key=lambda i: (i["code"], str(i.get("facts", {}).get("shift_id") or "")))
